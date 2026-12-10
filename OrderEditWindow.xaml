@@ -1,0 +1,47 @@
+﻿<Window x:Class="Toy.OrderEditWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="Заказ" Width="680" Height="565" MinWidth="620" MinHeight="510" WindowStartupLocation="CenterOwner" Style="{StaticResource WindowStyle}" Language="ru-RU">
+    <DockPanel Margin="16">
+        <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,10,0,0">
+            <Button Content="Сохранить" Style="{StaticResource MainButtonStyle}" Padding="12,5" Click="Save_Click"/>
+            <Button Content="Отмена" IsCancel="True" Padding="12,5" Margin="8,0,0,0"/>
+        </StackPanel>
+        <StackPanel DockPanel.Dock="Top">
+            <TextBlock Text="Статус заказа"/>
+            <ComboBox x:Name="StatusBox" DisplayMemberPath="StatusName" SelectedValuePath="OrderStatusId" Margin="0,3,0,8"/>
+            <TextBlock Text="Адрес пункта выдачи"/>
+            <ComboBox x:Name="PickupBox" DisplayMemberPath="Address" SelectedValuePath="PickupPointId" Margin="0,3,0,8"/>
+            <UniformGrid Columns="2" Margin="0,0,0,8">
+                <StackPanel Margin="0,0,8,0">
+                    <TextBlock Text="Дата заказа"/>
+                    <DatePicker x:Name="OrderDateBox" Margin="0,3,0,0"/>
+                </StackPanel>
+                <StackPanel>
+                    <TextBlock Text="Дата выдачи"/>
+                    <DatePicker x:Name="DeliveryDateBox" Margin="0,3,0,0"/>
+                </StackPanel>
+            </UniformGrid>
+            <TextBlock Text="Товары в заказе" FontWeight="Bold" Margin="0,4,0,5"/>
+            <WrapPanel Margin="0,0,0,8">
+                <StackPanel Margin="0,0,8,0">
+                    <TextBlock Text="Артикул товара"/>
+                    <ComboBox x:Name="ProductBox" DisplayMemberPath="Article" Width="140"/>
+                </StackPanel>
+                <StackPanel Margin="0,0,8,0">
+                    <TextBlock Text="Количество"/>
+                    <TextBox x:Name="QuantityBox" Text="1" Width="70"/>
+                </StackPanel>
+                <Button Content="Добавить / обновить" VerticalAlignment="Bottom" Padding="8,3" Click="AddItem_Click"/>
+                <Button Content="Удалить позицию" VerticalAlignment="Bottom" Padding="8,3" Margin="8,0,0,0" Click="RemoveItem_Click"/>
+            </WrapPanel>
+        </StackPanel>
+        <ListBox x:Name="ItemsList" HorizontalContentAlignment="Stretch" SelectionChanged="Item_SelectionChanged">
+            <ListBox.ItemTemplate>
+                <DataTemplate>
+                    <DockPanel Margin="2,4">
+                        <TextBlock DockPanel.Dock="Right" Text="{Binding Quantity, StringFormat='× {0}'}" Margin="10,0,0,0"/>
+                        <TextBlock Text="{Binding Products.ProductTitle}" TextWrapping="Wrap"/>
+                    </DockPanel>
+                </DataTemplate>
+            </ListBox.ItemTemplate>
+        </ListBox>
+    </DockPanel>
+</Window>
