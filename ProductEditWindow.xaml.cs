@@ -179,6 +179,7 @@ namespace Toy
                     context.SaveChanges();
                     saved = true;
 
+                    // Старое фото удаляем после сохранения нового пути, если файл больше не используется.
                     if (oldPath != null && !context.Products.Any(p => p.ImagePath == oldPath))
                     {
                         DeleteLocalPhoto(oldPath);
@@ -192,7 +193,10 @@ namespace Toy
                 {
                     if (newPath != null)
                     {
-                        try { DeleteLocalPhoto(newPath); }
+                        try
+                        {
+                            DeleteLocalPhoto(newPath);
+                        }
                         catch (IOException) { }
                         catch (UnauthorizedAccessException) { }
                     }

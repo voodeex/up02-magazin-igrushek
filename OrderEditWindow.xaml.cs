@@ -141,6 +141,7 @@ namespace Toy
                     order.OrderStatusId = statusId;
                     order.PickupPointId = pickupId;
 
+                    // Обновляем существующие позиции по составному ключу и удаляем только исключённые товары.
                     foreach (var oldItem in order.OrderItems.ToList())
                     {
                         if (!items.Any(i => i.ProductId == oldItem.ProductId))

@@ -84,10 +84,18 @@ namespace Toy
 
             switch (SortBox.SelectedIndex)
             {
-                case 1: result = result.OrderBy(p => p.FinalPrice); break;
-                case 2: result = result.OrderByDescending(p => p.FinalPrice); break;
-                case 3: result = result.OrderBy(p => p.StockQuantity); break;
-                case 4: result = result.OrderByDescending(p => p.StockQuantity); break;
+                case 1:
+                    result = result.OrderBy(p => p.FinalPrice);
+                    break;
+                case 2:
+                    result = result.OrderByDescending(p => p.FinalPrice);
+                    break;
+                case 3:
+                    result = result.OrderBy(p => p.StockQuantity);
+                    break;
+                case 4:
+                    result = result.OrderByDescending(p => p.StockQuantity);
+                    break;
             }
 
             ProductsList.ItemsSource = result.ToList();
@@ -95,6 +103,7 @@ namespace Toy
 
         private static bool MatchesSearch(Products product, string[] words)
         {
+            // Слова из одного запроса могут встречаться в разных полях карточки.
             string text = string.Join(" ", product.Article, product.ProductName, product.Description,
                 product.Categories.CategoryName, product.Manufacturers.ManufacturerName,
                 product.Suppliers.SupplierName, product.Units.UnitName);
