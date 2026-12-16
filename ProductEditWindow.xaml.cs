@@ -1,7 +1,5 @@
 ﻿using Microsoft.Win32;
 using System;
-using System.Data;
-using System.Data.Entity.Infrastructure;
 using System.IO;
 using System.Linq;
 using System.Windows;
@@ -19,22 +17,40 @@ namespace Toy
         {
             this.productId = productId;
             InitializeComponent();
-            Title = productId.HasValue ? "Редактирование товара" : "Добавление товара";
-            Loaded += (sender, args) => LoadForm();
+
+            if (productId.HasValue)
+            {
+                Title = "Редактирование товара";
+            }
+            else
+            {
+                Title = "Добавление товара";
+            }
+
+            Loaded += ProductEditWindow_Loaded;
         }
 
-        private void LoadForm()
+        private void ProductEditWindow_Loaded(object sender, RoutedEventArgs e)
         {
             try
             {
-                using (var context = new ToyShopEntities())
+                using (ToyShopEntities context = new ToyShopEntities())
                 {
                     CategoryBox.ItemsSource = context.Categories.OrderBy(p => p.CategoryName).ToList();
                     SupplierBox.ItemsSource = context.Suppliers.OrderBy(p => p.SupplierName).ToList();
                     ManufacturerBox.ItemsSource = context.Manufacturers.OrderBy(p => p.ManufacturerName).ToList();
                     UnitBox.ItemsSource = context.Units.OrderBy(p => p.UnitName).ToList();
 
-                    var product = productId.HasValue ? context.Products.Find(productId.Value) : new Products();
+                    Products product;
+                    if (productId.HasValue)
+                    {
+                        product = context.Products.Find(productId.Value);
+                    }
+                    else
+                    {
+                        product = new Products();
+                    }
+
                     if (product == null)
                     {
                         ShowError("Товар уже удалён. Вернитесь в каталог.");
@@ -58,13 +74,14 @@ namespace Toy
                     PriceBox.Text = product.Price.ToString("0.##");
                     StockBox.Text = product.StockQuantity.ToString();
                     DiscountBox.Text = product.DiscountPercent.ToString("0.##");
+
                     if (File.Exists(product.PhotoPath))
                     {
                         PhotoPreview.Source = ReadPhoto(product.PhotoPath);
                     }
                 }
             }
-            catch (Exception ex) when (ex is EntityException || ex is IOException || ex is NotSupportedException)
+            catch (Exception)
             {
                 ShowError("Не удалось открыть карточку. Проверьте подключение и доступность файлов.");
                 Close();
@@ -83,23 +100,31 @@ namespace Toy
             {
                 BitmapSource photo = ReadPhoto(dialog.FileName);
                 double scale = Math.Min(1, Math.Min(300.0 / photo.PixelWidth, 200.0 / photo.PixelHeight));
-                newPhoto = scale < 1 ? new TransformedBitmap(photo, new ScaleTransform(scale, scale)) : photo;
+
+                if (scale < 1)
+                {
+                    newPhoto = new TransformedBitmap(photo, new ScaleTransform(scale, scale));
+                }
+                else
+                {
+                    newPhoto = photo;
+                }
+
                 PhotoPreview.Source = newPhoto;
             }
-            catch (Exception ex) when (ex is IOException || ex is NotSupportedException || ex is UnauthorizedAccessException)
+            catch (Exception)
             {
                 ShowError("Не удалось открыть изображение. Выберите исправный файл JPG или PNG.");
             }
         }
 
-        private static BitmapImage ReadPhoto(string path)
+        private BitmapSource ReadPhoto(string path)
         {
-            var image = new BitmapImage();
-            image.BeginInit();
-            image.CacheOption = BitmapCacheOption.OnLoad;
-            image.UriSource = new Uri(path);
-            image.EndInit();
-            return image;
+            // После чтения файл можно заменить или удалить.
+            using (FileStream stream = File.OpenRead(path))
+            {
+                return new WriteableBitmap(BitmapFrame.Create(stream));
+            }
         }
 
         private void Save_Click(object sender, RoutedEventArgs e)
@@ -109,30 +134,120 @@ namespace Toy
             string manufacturer = ManufacturerBox.Text.Trim();
             string unit = UnitBox.Text.Trim();
 
-            if (article == "" || productName == "" || manufacturer == "" || unit == "" ||
-                !(CategoryBox.SelectedValue is int categoryId) || !(SupplierBox.SelectedValue is int supplierId))
+            if (article == "")
             {
-                ShowError("Укажите артикул, название, категорию, производителя, поставщика и единицу измерения.");
+                ShowError("Введите артикул товара.");
                 return;
             }
 
-            if (manufacturer.Length > 100 || unit.Length > 30 ||
-                !decimal.TryParse(PriceBox.Text, out decimal price) || price < 0 || price > 9999999999.99m ||
-                price != Math.Round(price, 2) ||
-                !int.TryParse(StockBox.Text, out int stock) || stock < 0 ||
-                !decimal.TryParse(DiscountBox.Text, out decimal discount) || discount < 0 ||
-                discount > 100 || discount != Math.Round(discount, 2))
+            if (productName == "")
             {
-                ShowError("Проверьте цену, остаток и скидку (от 0 до 100%). Цена и скидка допускают до двух знаков после запятой.");
+                ShowError("Введите название товара.");
+                return;
+            }
+
+            if (CategoryBox.SelectedItem == null)
+            {
+                ShowError("Выберите категорию товара.");
+                return;
+            }
+
+            if (manufacturer == "")
+            {
+                ShowError("Укажите производителя.");
+                return;
+            }
+
+            if (manufacturer.Length > 100)
+            {
+                ShowError("Сократите название производителя до 100 символов.");
+                return;
+            }
+
+            if (SupplierBox.SelectedItem == null)
+            {
+                ShowError("Выберите поставщика.");
+                return;
+            }
+
+            if (unit == "")
+            {
+                ShowError("Укажите единицу измерения.");
+                return;
+            }
+
+            if (unit.Length > 30)
+            {
+                ShowError("Сократите единицу измерения до 30 символов.");
+                return;
+            }
+
+            if (!decimal.TryParse(PriceBox.Text, out decimal price))
+            {
+                ShowError("Введите цену числом.");
+                return;
+            }
+
+            if (price < 0)
+            {
+                ShowError("Цена не может быть отрицательной.");
+                return;
+            }
+
+            if (price > 9999999999.99m)
+            {
+                ShowError("Введите цену не выше 9 999 999 999,99 ₽.");
+                return;
+            }
+
+            if (price != Math.Round(price, 2))
+            {
+                ShowError("Укажите цену с точностью до копеек.");
+                return;
+            }
+
+            if (!int.TryParse(StockBox.Text, out int stock))
+            {
+                ShowError("Введите остаток на складе целым числом.");
+                return;
+            }
+
+            if (stock < 0)
+            {
+                ShowError("Остаток на складе не может быть отрицательным.");
+                return;
+            }
+
+            if (!decimal.TryParse(DiscountBox.Text, out decimal discount))
+            {
+                ShowError("Введите скидку числом.");
+                return;
+            }
+
+            if (discount < 0)
+            {
+                ShowError("Скидка не может быть отрицательной.");
+                return;
+            }
+
+            if (discount > 100)
+            {
+                ShowError("Скидка не может превышать 100%.");
+                return;
+            }
+
+            if (discount != Math.Round(discount, 2))
+            {
+                ShowError("Оставьте не более двух знаков после запятой в скидке.");
                 return;
             }
 
             string newPath = null;
             string oldPath = null;
-            bool saved = false;
+
             try
             {
-                using (var context = new ToyShopEntities())
+                using (ToyShopEntities context = new ToyShopEntities())
                 {
                     if (context.Products.Any(p => p.Article == article && p.ProductId != productId))
                     {
@@ -140,7 +255,16 @@ namespace Toy
                         return;
                     }
 
-                    var product = productId.HasValue ? context.Products.Find(productId.Value) : context.Products.Add(new Products());
+                    Products product;
+                    if (productId.HasValue)
+                    {
+                        product = context.Products.Find(productId.Value);
+                    }
+                    else
+                    {
+                        product = context.Products.Add(new Products());
+                    }
+
                     if (product == null)
                     {
                         ShowError("Товар уже удалён. Вернитесь в каталог.");
@@ -149,13 +273,24 @@ namespace Toy
 
                     product.Article = article;
                     product.ProductName = productName;
-                    product.CategoryId = categoryId;
+                    product.CategoryId = (int)CategoryBox.SelectedValue;
                     product.Description = DescriptionBox.Text.Trim();
-                    product.SupplierId = supplierId;
-                    product.Manufacturers = context.Manufacturers.FirstOrDefault(p => p.ManufacturerName == manufacturer)
-                        ?? context.Manufacturers.Add(new Manufacturers { ManufacturerName = manufacturer });
-                    product.Units = context.Units.FirstOrDefault(p => p.UnitName == unit)
-                        ?? context.Units.Add(new Units { UnitName = unit });
+                    product.SupplierId = (int)SupplierBox.SelectedValue;
+
+                    var maker = context.Manufacturers.FirstOrDefault(m => m.ManufacturerName == manufacturer);
+                    if (maker == null)
+                    {
+                        maker = new Manufacturers { ManufacturerName = manufacturer };
+                    }
+                    product.Manufacturers = maker;
+
+                    var measure = context.Units.FirstOrDefault(u => u.UnitName == unit);
+                    if (measure == null)
+                    {
+                        measure = new Units { UnitName = unit };
+                    }
+                    product.Units = measure;
+
                     product.Price = price;
                     product.StockQuantity = stock;
                     product.DiscountPercent = discount;
@@ -172,41 +307,33 @@ namespace Toy
                             encoder.Save(stream);
                         }
 
+                        // Одно фото может использоваться в нескольких карточках.
                         oldPath = product.ImagePath;
+                        if (oldPath != null && context.Products.Any(p => p.ProductId != product.ProductId && p.ImagePath == oldPath))
+                        {
+                            oldPath = null;
+                        }
+
                         product.ImagePath = newPath;
                     }
 
                     context.SaveChanges();
-                    saved = true;
-
-                    // Старое фото удаляем после сохранения нового пути, если файл больше не используется.
-                    if (oldPath != null && !context.Products.Any(p => p.ImagePath == oldPath))
-                    {
-                        DeleteLocalPhoto(oldPath);
-                    }
                 }
             }
-            catch (Exception ex) when (ex is EntityException || ex is DbUpdateException ||
-                ex is IOException || ex is UnauthorizedAccessException || ex is NotSupportedException)
+            catch (Exception)
             {
-                if (!saved)
+                ShowError("Не удалось сохранить товар. Проверьте данные, подключение и доступ к папке images.");
+                if (newPath != null)
                 {
-                    if (newPath != null)
-                    {
-                        try
-                        {
-                            DeleteLocalPhoto(newPath);
-                        }
-                        catch (IOException) { }
-                        catch (UnauthorizedAccessException) { }
-                    }
-
-                    ShowError("Не удалось сохранить товар. Проверьте данные, подключение и доступ к папке images.");
-                    return;
+                    DeleteLocalPhoto(newPath);
                 }
+                return;
+            }
 
-                MessageBox.Show(this, "Товар сохранён. Не удалось удалить прежнее фото.",
-                    "Фотография товара", MessageBoxButton.OK, MessageBoxImage.Warning);
+            // Удаляем прежнее фото только после сохранения нового пути в базе.
+            if (oldPath != null)
+            {
+                DeleteLocalPhoto(oldPath);
             }
 
             DialogResult = true;
@@ -217,14 +344,21 @@ namespace Toy
             return Path.GetFullPath(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, relativePath));
         }
 
-        private static void DeleteLocalPhoto(string path)
+        private void DeleteLocalPhoto(string path)
         {
-            string fullPath = AbsolutePath(path);
-            string images = AbsolutePath("images") + Path.DirectorySeparatorChar;
-            if (fullPath.StartsWith(images, StringComparison.OrdinalIgnoreCase) &&
-                !string.Equals(fullPath, AbsolutePath("images/picture.png"), StringComparison.OrdinalIgnoreCase))
+            try
             {
-                File.Delete(fullPath);
+                string fullPath = AbsolutePath(path);
+                string images = AbsolutePath("images") + Path.DirectorySeparatorChar;
+                if (fullPath.StartsWith(images, StringComparison.OrdinalIgnoreCase) &&
+                    !string.Equals(fullPath, AbsolutePath("images/picture.png"), StringComparison.OrdinalIgnoreCase))
+                {
+                    File.Delete(fullPath);
+                }
+            }
+            catch (Exception)
+            {
+                ShowError("Не удалось удалить файл " + Path.GetFileName(path) + ". Проверьте доступ к папке images.");
             }
         }
 

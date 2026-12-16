@@ -1,8 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
-using System.Data;
 using System.Data.Entity;
-using System.Data.Entity.Infrastructure;
 using System.Linq;
 using System.Windows;
 using System.Windows.Input;
@@ -11,12 +9,20 @@ namespace Toy
 {
     public partial class CatalogWindow : Window
     {
-        private readonly string userName;
-        private readonly string roleCode;
+        private string userName;
+        private string roleCode;
         private List<Products> products = new List<Products>();
 
-        private bool IsAdministrator => roleCode == "admin";
-        private bool CanManage => IsAdministrator || roleCode == "manager";
+        private bool IsAdministrator
+        {
+            get { return roleCode == "admin"; }
+        }
+
+        private bool CanManage
+        {
+            get { return IsAdministrator || roleCode == "manager"; }
+        }
+
 
         public CatalogWindow(string userName, string roleCode = null)
         {
@@ -24,20 +30,51 @@ namespace Toy
             this.roleCode = roleCode;
             InitializeComponent();
             UserNameText.Text = userName;
-            FilterPanel.Visibility = ActionsPanel.Visibility = CanManage ? Visibility.Visible : Visibility.Collapsed;
-            AddButton.Visibility = EditButton.Visibility = DeleteButton.Visibility =
-                IsAdministrator ? Visibility.Visible : Visibility.Collapsed;
-            Loaded += (sender, args) => LoadProducts();
+
+            if (CanManage)
+            {
+                FilterPanel.Visibility = Visibility.Visible;
+                ActionsPanel.Visibility = Visibility.Visible;
+            }
+            else
+            {
+                FilterPanel.Visibility = Visibility.Collapsed;
+                ActionsPanel.Visibility = Visibility.Collapsed;
+            }
+
+            if (IsAdministrator)
+            {
+                AddButton.Visibility = Visibility.Visible;
+                EditButton.Visibility = Visibility.Visible;
+                DeleteButton.Visibility = Visibility.Visible;
+            }
+            else
+            {
+                AddButton.Visibility = Visibility.Collapsed;
+                EditButton.Visibility = Visibility.Collapsed;
+                DeleteButton.Visibility = Visibility.Collapsed;
+            }
+
+            Loaded += CatalogWindow_Loaded;
+        }
+
+        private void CatalogWindow_Loaded(object sender, RoutedEventArgs e)
+        {
+            LoadProducts();
         }
 
         private void LoadProducts()
         {
             try
             {
-                using (var context = new ToyShopEntities())
+                using (ToyShopEntities context = new ToyShopEntities())
                 {
-                    products = context.Products.Include(p => p.Categories).Include(p => p.Manufacturers)
-                        .Include(p => p.Suppliers).Include(p => p.Units).AsNoTracking().ToList();
+                    products = context.Products
+                        .Include(p => p.Categories)
+                        .Include(p => p.Manufacturers)
+                        .Include(p => p.Suppliers)
+                        .Include(p => p.Units)
+                        .ToList();
 
                     if (CanManage)
                     {
@@ -45,13 +82,21 @@ namespace Toy
                         var suppliers = context.Suppliers.OrderBy(p => p.SupplierName).Select(p => p.SupplierName).ToList();
                         suppliers.Insert(0, "Все поставщики");
                         SupplierBox.ItemsSource = suppliers;
-                        SupplierBox.SelectedItem = suppliers.Contains(selected) ? selected : suppliers[0];
+
+                        if (suppliers.Contains(selected))
+                        {
+                            SupplierBox.SelectedItem = selected;
+                        }
+                        else
+                        {
+                            SupplierBox.SelectedItem = suppliers[0];
+                        }
                     }
                 }
 
                 ApplyFilters();
             }
-            catch (EntityException)
+            catch (Exception)
             {
                 MessageBox.Show(this, "Не удалось загрузить товары. Проверьте подключение к базе ToyShop.",
                     "Ошибка загрузки", MessageBoxButton.OK, MessageBoxImage.Error);
@@ -74,40 +119,62 @@ namespace Toy
                 return;
             }
 
-            var words = SearchBox.Text.Split((char[])null, StringSplitOptions.RemoveEmptyEntries);
-            IEnumerable<Products> result = products.Where(p => MatchesSearch(p, words));
+            string[] words = SearchBox.Text.ToLower().Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
+            List<Products> result = new List<Products>();
 
-            if (SupplierBox.SelectedIndex > 0)
+            foreach (Products product in products)
             {
-                result = result.Where(p => p.Suppliers.SupplierName == (string)SupplierBox.SelectedItem);
+                if (SupplierBox.SelectedIndex > 0 && product.Suppliers.SupplierName != (string)SupplierBox.SelectedItem)
+                {
+                    continue;
+                }
+
+                if (MatchesSearch(product, words))
+                {
+                    result.Add(product);
+                }
             }
 
             switch (SortBox.SelectedIndex)
             {
                 case 1:
-                    result = result.OrderBy(p => p.FinalPrice);
+                    result = result.OrderBy(p => p.FinalPrice).ToList();
                     break;
                 case 2:
-                    result = result.OrderByDescending(p => p.FinalPrice);
+                    result = result.OrderByDescending(p => p.FinalPrice).ToList();
                     break;
                 case 3:
-                    result = result.OrderBy(p => p.StockQuantity);
+                    result = result.OrderBy(p => p.StockQuantity).ToList();
                     break;
                 case 4:
-                    result = result.OrderByDescending(p => p.StockQuantity);
+                    result = result.OrderByDescending(p => p.StockQuantity).ToList();
                     break;
             }
 
-            ProductsList.ItemsSource = result.ToList();
+            ProductsList.ItemsSource = result;
         }
 
         private static bool MatchesSearch(Products product, string[] words)
         {
-            // Слова из одного запроса могут встречаться в разных полях карточки.
-            string text = string.Join(" ", product.Article, product.ProductName, product.Description,
-                product.Categories.CategoryName, product.Manufacturers.ManufacturerName,
-                product.Suppliers.SupplierName, product.Units.UnitName);
-            return words.All(word => text.IndexOf(word, StringComparison.CurrentCultureIgnoreCase) >= 0);
+            // Слова запроса могут встречаться в разных полях товара.
+            string text = string.Join(" ",
+                product.Article,
+                product.ProductName,
+                product.Description,
+                product.Categories.CategoryName,
+                product.Manufacturers.ManufacturerName,
+                product.Suppliers.SupplierName,
+                product.Units.UnitName).ToLower();
+
+            foreach (string word in words)
+            {
+                if (!text.Contains(word))
+                {
+                    return false;
+                }
+            }
+
+            return true;
         }
 
         private void Add_Click(object sender, RoutedEventArgs e)
@@ -152,8 +219,15 @@ namespace Toy
 
         private void Delete_Click(object sender, RoutedEventArgs e)
         {
-            if (!IsAdministrator || !(ProductsList.SelectedItem is Products selected))
+            if (!IsAdministrator)
             {
+                return;
+            }
+
+            Products selected = ProductsList.SelectedItem as Products;
+            if (selected == null)
+            {
+                MessageBox.Show(this, "Выберите товар в каталоге.", Title, MessageBoxButton.OK, MessageBoxImage.Information);
                 return;
             }
 
@@ -165,7 +239,7 @@ namespace Toy
 
             try
             {
-                using (var context = new ToyShopEntities())
+                using (ToyShopEntities context = new ToyShopEntities())
                 {
                     var product = context.Products.Find(selected.ProductId);
                     if (product != null)
@@ -184,7 +258,7 @@ namespace Toy
 
                 LoadProducts();
             }
-            catch (Exception ex) when (ex is EntityException || ex is DbUpdateException)
+            catch (Exception)
             {
                 MessageBox.Show(this, "Не удалось удалить товар. Обновите список и проверьте, есть ли товар в заказах.",
                     "Ошибка удаления", MessageBoxButton.OK, MessageBoxImage.Error);

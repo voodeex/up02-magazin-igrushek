@@ -1,4 +1,4 @@
-﻿using System.Data;
+﻿using System;
 using System.Data.Entity;
 using System.Linq;
 using System.Windows;
@@ -17,9 +17,15 @@ namespace Toy
             string login = LoginBox.Text.Trim();
             string password = PasswordBox.Password;
 
-            if (login == "" || password == "")
+            if (login == "")
             {
-                ShowLoginError("Введите логин и пароль.");
+                ShowLoginError("Введите логин.");
+                return;
+            }
+
+            if (password == "")
+            {
+                ShowLoginError("Введите пароль.");
                 return;
             }
 
@@ -44,7 +50,7 @@ namespace Toy
                     roleCode = user.UserRoles.RoleCode;
                 }
             }
-            catch (EntityException)
+            catch (Exception)
             {
                 ShowLoginError("Не удалось подключиться к базе ToyShop. Проверьте подключение и повторите вход.");
                 return;
@@ -66,16 +72,9 @@ namespace Toy
             LoginBox.Clear();
             PasswordBox.Clear();
             Hide();
-
-            try
-            {
-                catalog.ShowDialog();
-            }
-            finally
-            {
-                Show();
-                LoginBox.Focus();
-            }
+            catalog.ShowDialog();
+            Show();
+            LoginBox.Focus();
         }
 
         private void ShowLoginError(string message)

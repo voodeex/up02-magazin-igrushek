@@ -1,8 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
-using System.Data;
 using System.Data.Entity;
-using System.Data.Entity.Infrastructure;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
@@ -18,25 +16,33 @@ namespace Toy
         {
             this.orderId = orderId;
             InitializeComponent();
-            Title = orderId.HasValue ? "Редактирование заказа № " + orderId : "Добавление заказа";
+
+            if (orderId.HasValue)
+            {
+                Title = "Редактирование заказа № " + orderId;
+            }
+            else
+            {
+                Title = "Добавление заказа";
+            }
+
             ItemsList.ItemsSource = items;
-            Loaded += (sender, args) => LoadForm();
+            Loaded += OrderEditWindow_Loaded;
         }
 
-        private void LoadForm()
+        private void OrderEditWindow_Loaded(object sender, RoutedEventArgs e)
         {
             try
             {
-                using (var context = new ToyShopEntities())
+                using (ToyShopEntities context = new ToyShopEntities())
                 {
                     StatusBox.ItemsSource = context.OrderStatuses.OrderBy(s => s.StatusName).ToList();
                     PickupBox.ItemsSource = context.PickupPoints.OrderBy(p => p.Address).ToList();
-                    var products = context.Products.Include(p => p.Categories).AsNoTracking().OrderBy(p => p.Article).ToList();
-                    ProductBox.ItemsSource = products;
+                    ProductBox.ItemsSource = context.Products.Include(p => p.Categories).OrderBy(p => p.Article).ToList();
 
                     if (orderId.HasValue)
                     {
-                        Orders order = context.Orders.Include(o => o.OrderItems).AsNoTracking()
+                        Orders order = context.Orders.Include(o => o.OrderItems)
                             .FirstOrDefault(o => o.OrderId == orderId);
                         if (order == null)
                         {
@@ -49,11 +55,9 @@ namespace Toy
                         PickupBox.SelectedValue = order.PickupPointId;
                         OrderDateBox.SelectedDate = order.OrderDate;
                         DeliveryDateBox.SelectedDate = order.DeliveryDate;
-                        foreach (var item in order.OrderItems)
-                        {
-                            item.Products = products.Single(p => p.ProductId == item.ProductId);
-                            items.Add(item);
-                        }
+
+                        // EF связывает позиции с товарами, загруженными для списка артикулов.
+                        items.AddRange(order.OrderItems);
                     }
                     else
                     {
@@ -64,7 +68,7 @@ namespace Toy
 
                 ItemsList.Items.Refresh();
             }
-            catch (EntityException)
+            catch (Exception)
             {
                 ShowError("Не удалось открыть заказ. Проверьте подключение к базе ToyShop.");
                 Close();
@@ -73,10 +77,16 @@ namespace Toy
 
         private void AddItem_Click(object sender, RoutedEventArgs e)
         {
-            if (!(ProductBox.SelectedItem is Products product) ||
-                !int.TryParse(QuantityBox.Text, out int quantity) || quantity <= 0)
+            var product = ProductBox.SelectedItem as Products;
+            if (product == null)
             {
-                ShowError("Выберите артикул и укажите целое количество больше нуля.");
+                ShowError("Выберите артикул товара.");
+                return;
+            }
+
+            if (!int.TryParse(QuantityBox.Text, out int quantity) || quantity <= 0)
+            {
+                ShowError("Укажите целое количество больше нуля.");
                 return;
             }
 
@@ -95,7 +105,8 @@ namespace Toy
 
         private void RemoveItem_Click(object sender, RoutedEventArgs e)
         {
-            if (ItemsList.SelectedItem is OrderItems item)
+            var item = ItemsList.SelectedItem as OrderItems;
+            if (item != null)
             {
                 items.Remove(item);
                 ItemsList.Items.Refresh();
@@ -104,7 +115,8 @@ namespace Toy
 
         private void Item_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
-            if (ItemsList.SelectedItem is OrderItems item)
+            var item = ItemsList.SelectedItem as OrderItems;
+            if (item != null)
             {
                 ProductBox.SelectedItem = item.Products;
                 QuantityBox.Text = item.Quantity.ToString();
@@ -115,20 +127,56 @@ namespace Toy
         {
             DateTime? orderDate = OrderDateBox.SelectedDate;
             DateTime? deliveryDate = DeliveryDateBox.SelectedDate;
-            if (!(StatusBox.SelectedValue is byte statusId) || !(PickupBox.SelectedValue is int pickupId) ||
-                !orderDate.HasValue || !deliveryDate.HasValue || deliveryDate < orderDate || items.Count == 0)
+
+            if (StatusBox.SelectedItem == null)
             {
-                ShowError("Выберите статус, пункт выдачи и товары. Дата выдачи должна быть не раньше даты заказа.");
+                ShowError("Выберите статус заказа.");
+                return;
+            }
+
+            if (PickupBox.SelectedItem == null)
+            {
+                ShowError("Выберите пункт выдачи.");
+                return;
+            }
+
+            if (!orderDate.HasValue)
+            {
+                ShowError("Укажите дату заказа.");
+                return;
+            }
+
+            if (!deliveryDate.HasValue)
+            {
+                ShowError("Укажите дату выдачи.");
+                return;
+            }
+
+            if (deliveryDate < orderDate)
+            {
+                ShowError("Дата выдачи не может быть раньше даты заказа.");
+                return;
+            }
+
+            if (items.Count == 0)
+            {
+                ShowError("Добавьте хотя бы один товар в заказ.");
                 return;
             }
 
             try
             {
-                using (var context = new ToyShopEntities())
+                using (ToyShopEntities context = new ToyShopEntities())
                 {
-                    Orders order = orderId.HasValue
-                        ? context.Orders.Include(o => o.OrderItems).FirstOrDefault(o => o.OrderId == orderId)
-                        : context.Orders.Add(new Orders());
+                    Orders order;
+                    if (orderId.HasValue)
+                    {
+                        order = context.Orders.Include(o => o.OrderItems).FirstOrDefault(o => o.OrderId == orderId);
+                    }
+                    else
+                    {
+                        order = context.Orders.Add(new Orders());
+                    }
 
                     if (order == null)
                     {
@@ -138,10 +186,10 @@ namespace Toy
 
                     order.OrderDate = orderDate;
                     order.DeliveryDate = deliveryDate.Value;
-                    order.OrderStatusId = statusId;
-                    order.PickupPointId = pickupId;
+                    order.OrderStatusId = (byte)StatusBox.SelectedValue;
+                    order.PickupPointId = (int)PickupBox.SelectedValue;
 
-                    // Обновляем существующие позиции по составному ключу и удаляем только исключённые товары.
+                    // Оставшиеся позиции обновляем без повторного добавления того же артикула.
                     foreach (var oldItem in order.OrderItems.ToList())
                     {
                         if (!items.Any(i => i.ProductId == oldItem.ProductId))
@@ -168,7 +216,7 @@ namespace Toy
 
                 DialogResult = true;
             }
-            catch (Exception ex) when (ex is EntityException || ex is DbUpdateException)
+            catch (Exception)
             {
                 ShowError("Не удалось сохранить заказ. Проверьте подключение и доступность выбранных товаров.");
             }

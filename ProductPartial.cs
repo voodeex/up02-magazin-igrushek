@@ -7,13 +7,34 @@ namespace Toy
 {
     public partial class Products
     {
-        public string ProductTitle => Categories.CategoryName + " | " + ProductName;
+        public string ProductTitle
+        {
+            get
+            {
+                return Categories.CategoryName + " | " + ProductName;
+            }
+        }
 
-        public decimal FinalPrice => Math.Round(
-            Price * (100 - DiscountPercent) / 100, 2, MidpointRounding.AwayFromZero);
+        public decimal FinalPrice
+        {
+            get
+            {
+                return Math.Round(Price * (100 - DiscountPercent) / 100, 2, MidpointRounding.AwayFromZero);
+            }
+        }
 
-        public Visibility DiscountVisibility =>
-            DiscountPercent > 0 ? Visibility.Visible : Visibility.Collapsed;
+        public Visibility DiscountVisibility
+        {
+            get
+            {
+                if (DiscountPercent > 0)
+                {
+                    return Visibility.Visible;
+                }
+
+                return Visibility.Collapsed;
+            }
+        }
 
         public Brush CardBackground
         {

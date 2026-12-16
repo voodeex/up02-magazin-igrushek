@@ -1,7 +1,5 @@
 ﻿using System;
-using System.Data;
 using System.Data.Entity;
-using System.Data.Entity.Infrastructure;
 using System.Linq;
 using System.Windows;
 using System.Windows.Input;
@@ -17,22 +15,34 @@ namespace Toy
             this.canEdit = canEdit;
             InitializeComponent();
             UserNameText.Text = userName;
-            ActionsPanel.Visibility = canEdit ? Visibility.Visible : Visibility.Collapsed;
-            Loaded += (sender, args) => LoadOrders();
+            if (!canEdit)
+            {
+                ActionsPanel.Visibility = Visibility.Collapsed;
+            }
+
+            Loaded += OrdersWindow_Loaded;
+        }
+
+        private void OrdersWindow_Loaded(object sender, RoutedEventArgs e)
+        {
+            LoadOrders();
         }
 
         private void LoadOrders()
         {
             try
             {
-                using (var context = new ToyShopEntities())
+                using (ToyShopEntities context = new ToyShopEntities())
                 {
-                    OrdersList.ItemsSource = context.Orders.Include(o => o.OrderStatuses)
-                        .Include(o => o.PickupPoints).Include(o => o.OrderItems.Select(i => i.Products))
-                        .AsNoTracking().OrderBy(o => o.OrderId).ToList();
+                    OrdersList.ItemsSource = context.Orders
+                        .Include(o => o.OrderStatuses)
+                        .Include(o => o.PickupPoints)
+                        .Include("OrderItems.Products")
+                        .OrderBy(o => o.OrderId)
+                        .ToList();
                 }
             }
-            catch (EntityException)
+            catch (Exception)
             {
                 ShowError("Не удалось загрузить заказы. Проверьте подключение к базе ToyShop.");
             }
@@ -80,8 +90,15 @@ namespace Toy
 
         private void Delete_Click(object sender, RoutedEventArgs e)
         {
-            if (!canEdit || !(OrdersList.SelectedItem is Orders selected))
+            if (!canEdit)
             {
+                return;
+            }
+
+            Orders selected = OrdersList.SelectedItem as Orders;
+            if (selected == null)
+            {
+                MessageBox.Show(this, "Выберите заказ в списке.", Title, MessageBoxButton.OK, MessageBoxImage.Information);
                 return;
             }
 
@@ -93,7 +110,7 @@ namespace Toy
 
             try
             {
-                using (var context = new ToyShopEntities())
+                using (ToyShopEntities context = new ToyShopEntities())
                 {
                     Orders order = context.Orders.Find(selected.OrderId);
                     if (order != null)
@@ -105,7 +122,7 @@ namespace Toy
 
                 LoadOrders();
             }
-            catch (Exception ex) when (ex is EntityException || ex is DbUpdateException)
+            catch (Exception)
             {
                 ShowError("Не удалось удалить заказ. Обновите список и повторите операцию.");
             }
